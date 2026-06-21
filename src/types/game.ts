@@ -43,18 +43,19 @@ export interface GameData {
 }
 
 export const PHYSICS_CONFIG = {
-  initialAngularVelocity: 0.15,
-  frictionCoefficient: 0.9985,
-  minAngularVelocity: 0.005,
-  whipPowerMultiplier: 0.0008,
+  initialAngularVelocity: 9,
+  frictionPerSecond: 0.75,
+  minAngularVelocity: 0.3,
+  whipPowerMultiplier: 0.036,
   maxChargePower: 100,
-  chargeRate: 1.2,
-  stabilityHighSpeed: 0.08,
-  stabilityLowSpeed: 0.01,
+  chargeRatePerSecond: 72,
+  stabilityHighSpeed: 7,
+  stabilityLowSpeed: 0.6,
   scoreMultiplier: 10,
-  maxAngularVelocity: 0.3,
-  whipAnimationSpeed: 0.08,
-  tiltRecoveryRate: 0.02,
-  tiltIncreaseRate: 0.003,
-  gameOverTiltAngle: 0.8
+  maxAngularVelocity: 18,
+  whipAnimationSpeed: 4.8,
+  tiltRecoveryRate: 1.2,
+  tiltIncreaseRate: 0.5,
+  gameOverTiltAngle: 0.8,
+  targetFPS: 60
 } as const

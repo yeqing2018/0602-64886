@@ -39,7 +39,8 @@ export const useGameStore = defineStore('game', {
     top: createInitialTop(960, 600) as TopState,
     whip: createInitialWhip(960, 600) as WhipState,
     particles: [] as Particle[],
-    elapsedTime: 0
+    elapsedTime: 0,
+    _tiltRandomTimer: 0
   }),
 
   actions: {
@@ -71,6 +72,7 @@ export const useGameStore = defineStore('game', {
       this.score = 0
       this.elapsedTime = 0
       this.particles = []
+      this._tiltRandomTimer = 0
       this.top = createInitialTop(this.canvasWidth, this.canvasHeight)
       this.top.angularVelocity = PHYSICS_CONFIG.initialAngularVelocity
       this.whip = createInitialWhip(this.canvasWidth, this.canvasHeight)
@@ -106,18 +108,20 @@ export const useGameStore = defineStore('game', {
       this.elapsedTime += delta
     },
 
-    updateTopRotation() {
-      this.top.rotation += this.top.angularVelocity
-      if (this.top.rotation > Math.PI * 2) {
-        this.top.rotation -= Math.PI * 2
+    updateTopRotation(deltaTime: number) {
+      this.top.rotation += this.top.angularVelocity * deltaTime
+      const twoPi = Math.PI * 2
+      if (this.top.rotation > twoPi) {
+        this.top.rotation -= twoPi * Math.floor(this.top.rotation / twoPi)
       }
       if (this.top.rotation < 0) {
-        this.top.rotation += Math.PI * 2
+        this.top.rotation += twoPi * Math.ceil(-this.top.rotation / twoPi)
       }
     },
 
-    applyFriction() {
-      this.top.angularVelocity *= PHYSICS_CONFIG.frictionCoefficient
+    applyFriction(deltaTime: number) {
+      const decayFactor = Math.pow(PHYSICS_CONFIG.frictionPerSecond, deltaTime)
+      this.top.angularVelocity *= decayFactor
       if (this.top.angularVelocity < PHYSICS_CONFIG.minAngularVelocity) {
         this.top.angularVelocity = PHYSICS_CONFIG.minAngularVelocity
       }
@@ -137,15 +141,19 @@ export const useGameStore = defineStore('game', {
       }
     },
 
-    updateTilt() {
+    updateTilt(deltaTime: number) {
       const stabilityFactor = this.top.stability / 100
 
       if (stabilityFactor > 0.7) {
-        this.top.tiltAngle = Math.max(0, this.top.tiltAngle - PHYSICS_CONFIG.tiltRecoveryRate)
+        this.top.tiltAngle = Math.max(0, this.top.tiltAngle - PHYSICS_CONFIG.tiltRecoveryRate * deltaTime)
       } else {
-        this.top.tiltAngle += PHYSICS_CONFIG.tiltIncreaseRate * (1 - stabilityFactor)
-        if (Math.random() < 0.02) {
-          this.top.tiltDirection = Math.random() * Math.PI * 2
+        this.top.tiltAngle += PHYSICS_CONFIG.tiltIncreaseRate * (1 - stabilityFactor) * deltaTime
+        this._tiltRandomTimer += deltaTime
+        if (this._tiltRandomTimer >= 0.05) {
+          if (Math.random() < 0.4 * (1 - stabilityFactor)) {
+            this.top.tiltDirection = Math.random() * Math.PI * 2
+          }
+          this._tiltRandomTimer = 0
         }
       }
 
@@ -178,37 +186,39 @@ export const useGameStore = defineStore('game', {
         this.particles.push({
           x: this.top.x + Math.cos(angle) * distance,
           y: this.top.y + Math.sin(angle) * distance,
-          vx: Math.cos(angle) * (2 + Math.random() * 4),
-          vy: Math.sin(angle) * (2 + Math.random() * 4) - 2,
+          vx: Math.cos(angle) * (120 + Math.random() * 240),
+          vy: Math.sin(angle) * (120 + Math.random() * 240) - 120,
           life: 1,
-          maxLife: 30 + Math.random() * 20,
+          maxLife: 0.5 + Math.random() * 0.35,
           color: colors[Math.floor(Math.random() * colors.length)],
           size: 2 + Math.random() * 3 * power
         })
       }
     },
 
-    createDustParticles() {
-      if (this.top.angularVelocity > 0.05 && Math.random() < 0.3) {
+    createDustParticles(deltaTime: number) {
+      const spawnProbability = 1 - Math.pow(0.7, deltaTime * 60)
+      if (this.top.angularVelocity > 4 && Math.random() < spawnProbability) {
         this.particles.push({
           x: this.top.x + (Math.random() - 0.5) * this.top.radius,
           y: this.top.y + this.top.radius * 0.4,
-          vx: (Math.random() - 0.5) * 1,
-          vy: -Math.random() * 0.5,
+          vx: (Math.random() - 0.5) * 60,
+          vy: -Math.random() * 30,
           life: 1,
-          maxLife: 20 + Math.random() * 15,
+          maxLife: 0.35 + Math.random() * 0.25,
           color: '#8B7355',
           size: 1.5 + Math.random() * 2
         })
       }
     },
 
-    updateParticles() {
+    updateParticles(deltaTime: number) {
+      const gravity = 600
       this.particles = this.particles.filter(p => {
-        p.x += p.vx
-        p.y += p.vy
-        p.vy += 0.1
-        p.life -= 1 / p.maxLife
+        p.x += p.vx * deltaTime
+        p.y += p.vy * deltaTime
+        p.vy += gravity * deltaTime
+        p.life -= deltaTime / p.maxLife
         return p.life > 0
       })
     },
@@ -220,9 +230,9 @@ export const useGameStore = defineStore('game', {
       }
     },
 
-    updateCharge() {
+    updateCharge(deltaTime: number) {
       if (this.whip.isCharging) {
-        this.whip.chargePower += PHYSICS_CONFIG.chargeRate
+        this.whip.chargePower += PHYSICS_CONFIG.chargeRatePerSecond * deltaTime
         if (this.whip.chargePower > PHYSICS_CONFIG.maxChargePower) {
           this.whip.chargePower = PHYSICS_CONFIG.maxChargePower
         }
@@ -239,9 +249,9 @@ export const useGameStore = defineStore('game', {
       }
     },
 
-    updateWhipAnimation() {
+    updateWhipAnimation(deltaTime: number) {
       if (this.whip.isWhipping) {
-        this.whip.whipProgress += PHYSICS_CONFIG.whipAnimationSpeed
+        this.whip.whipProgress += PHYSICS_CONFIG.whipAnimationSpeed * deltaTime
         if (this.whip.whipProgress >= 1) {
           this.whip.isWhipping = false
           this.whip.whipProgress = 0
@@ -255,14 +265,14 @@ export const useGameStore = defineStore('game', {
       this.addElapsedTime(deltaTime)
       this.addScore(deltaTime * (this.top.angularVelocity / PHYSICS_CONFIG.initialAngularVelocity))
 
-      this.updateTopRotation()
-      this.applyFriction()
+      this.updateTopRotation(deltaTime)
+      this.applyFriction(deltaTime)
       this.calculateStability()
-      this.updateTilt()
-      this.updateCharge()
-      this.updateWhipAnimation()
-      this.createDustParticles()
-      this.updateParticles()
+      this.updateTilt(deltaTime)
+      this.updateCharge(deltaTime)
+      this.updateWhipAnimation(deltaTime)
+      this.createDustParticles(deltaTime)
+      this.updateParticles(deltaTime)
     }
   }
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { ref, onMounted, onUnmounted, watch, reactive } from 'vue'
 import { useGameStore } from '../stores/gameStore'
 import { storeToRefs } from 'pinia'
 
@@ -10,7 +10,42 @@ const canvasRef = ref<HTMLCanvasElement | null>(null)
 let animationId: number | null = null
 let lastTime = 0
 
+interface TextureLine {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+
+const textureCache = reactive({
+  width: 0,
+  height: 0,
+  lines: [] as TextureLine[]
+})
+
+function generateTexture(width: number, height: number) {
+  if (textureCache.width === width && textureCache.height === height && textureCache.lines.length > 0) {
+    return
+  }
+  textureCache.width = width
+  textureCache.height = height
+  textureCache.lines = []
+  for (let i = 0; i < 20; i++) {
+    const y = Math.random() * height
+    const x1 = Math.random() * width
+    const x2 = Math.random() * width
+    textureCache.lines.push({
+      x1,
+      y1: y,
+      x2,
+      y2: y + (Math.random() - 0.5) * 10
+    })
+  }
+}
+
 function drawGround(ctx: CanvasRenderingContext2D, width: number, height: number) {
+  generateTexture(width, height)
+
   const gradient = ctx.createLinearGradient(0, height * 0.3, 0, height)
   gradient.addColorStop(0, '#8B7355')
   gradient.addColorStop(0.5, '#6B5344')
@@ -44,12 +79,10 @@ function drawGround(ctx: CanvasRenderingContext2D, width: number, height: number
 
   ctx.strokeStyle = 'rgba(101, 67, 33, 0.15)'
   ctx.lineWidth = 2
-  for (let i = 0; i < 20; i++) {
-    const y = Math.random() * height
-    const length = 50 + Math.random() * 150
+  for (const line of textureCache.lines) {
     ctx.beginPath()
-    ctx.moveTo(Math.random() * width, y)
-    ctx.lineTo(Math.random() * width, y + (Math.random() - 0.5) * 10)
+    ctx.moveTo(line.x1, line.y1)
+    ctx.lineTo(line.x2, line.y2)
     ctx.stroke()
   }
 
@@ -132,8 +165,8 @@ function drawTop(ctx: CanvasRenderingContext2D) {
   ctx.arc(0, radius * 0.6, radius * 0.2, 0, Math.PI * 2)
   ctx.fill()
 
-  if (angularVelocity > 0.05) {
-    const trailAlpha = Math.min(0.4, angularVelocity * 3)
+  if (angularVelocity > 4) {
+    const trailAlpha = Math.min(0.4, angularVelocity * 0.05)
     ctx.globalAlpha = trailAlpha
     for (let i = 1; i <= 5; i++) {
       ctx.rotate(-0.15 * i)
@@ -152,9 +185,9 @@ function drawTop(ctx: CanvasRenderingContext2D) {
 
   ctx.restore()
 
-  if (angularVelocity > 0.06) {
+  if (angularVelocity > 5) {
     const glowSize = radius * 1.5 + Math.sin(Date.now() * 0.01) * 5
-    const glowAlpha = Math.min(0.3, (angularVelocity - 0.06) * 5)
+    const glowAlpha = Math.min(0.3, (angularVelocity - 5) * 0.04)
     const topGlow = ctx.createRadialGradient(x, y, 0, x, y, glowSize)
     topGlow.addColorStop(0, `rgba(255, 215, 0, ${glowAlpha})`)
     topGlow.addColorStop(1, 'rgba(255, 215, 0, 0)')
@@ -174,18 +207,15 @@ function drawWhip(ctx: CanvasRenderingContext2D) {
   let startX = w.whipStartX
   let startY = w.whipStartY
   let angle = w.whipAngle
-  let length = 200
 
   if (w.isCharging) {
     const pullBack = w.chargePower / 100 * 0.5
     angle = w.whipAngle - pullBack
-    length = 200 - w.chargePower / 100 * 50
   }
 
   if (w.isWhipping) {
     const progress = w.whipProgress
     angle = w.whipAngle + progress * Math.PI * 0.8
-    length = 200 + progress * 80
   }
 
   const endX = t.x
@@ -255,7 +285,7 @@ function drawParticles(ctx: CanvasRenderingContext2D) {
 
     ctx.globalAlpha = p.life * 0.5
     ctx.beginPath()
-    ctx.arc(p.x - p.vx * 2, p.y - p.vy * 2, p.size * p.life * 0.5, 0, Math.PI * 2)
+    ctx.arc(p.x - p.vx * 0.016, p.y - p.vy * 0.016, p.size * p.life * 0.5, 0, Math.PI * 2)
     ctx.fill()
     ctx.restore()
   })
@@ -317,6 +347,7 @@ function handleResize() {
 
   canvasRef.value.width = width
   canvasRef.value.height = height
+  textureCache.lines = []
   gameStore.setCanvasSize(width, height)
 }
 
